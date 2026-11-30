@@ -23,6 +23,9 @@ Web UI hosted on Vercel (web/) or served by the agent itself
   do this job (no persistent WebSockets / screen capture) — see
   [docs/DEPLOY.md](docs/DEPLOY.md) for the full picture.
 
+## 👉 New here? Start with the plain-language guide: [INSTALL.md](INSTALL.md)
+(Windows: double-click `INSTALL.bat`, then `START.bat`. No coding needed.)
+
 ## Quick start (on the PC you want to control)
 
 ```bash
