@@ -1,11 +1,19 @@
 # Fly.io deploy config for the PC Remote Relay.
-# Usage:  cd relay && fly launch --no-deploy   (first time, pick a name)
-#         fly deploy
-app = "pc-remote-relay"
-primary_region = "iad"
+# Local test:  cd relay && npm install && npm start
+# Deploy:      cd relay && fly deploy
+#
+# NOTE: no Docker image, no build step. Fly detects the Node app and ships
+# only relay/ (a few KB) — nothing big to upload. Do NOT add a root
+# Dockerfile or this folder's Dockerfile: Fly would pick it up and start
+# uploading a ~180 MB Node base image instead.
+app = "pc-remote-joke"
+primary_region = "bom"
 
 [build]
-  dockerfile = "Dockerfile"
+  builder = "paketobuildpacks/builder:base"
+
+[env]
+  NODE_ENV = "production"
 
 [http_service]
   internal_port = 3001

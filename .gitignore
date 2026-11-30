@@ -4,3 +4,9 @@ node_modules/
 *.log
 .DS_Store
 .vercel/
+
+# flyctl local state
+.fly/
+
+# optional relay address (one line, e.g. wss://pc-remote-joke.fly.dev)
+relay-url.txt
