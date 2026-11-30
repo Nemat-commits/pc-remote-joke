@@ -9,6 +9,7 @@
     "start": "node agent/src/index.js",
     "agent": "node agent/src/index.js",
     "mcp": "node agent/src/mcp-server.js",
+    "key": "node scripts/keys.js",
     "relay": "node relay/src/index.js",
     "test": "node --test agent/test/auth.test.js agent/test/input.test.js"
   },

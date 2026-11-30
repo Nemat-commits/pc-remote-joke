@@ -10,3 +10,6 @@ node_modules/
 
 # optional relay address (one line, e.g. wss://pc-remote-joke.fly.dev)
 relay-url.txt
+
+# per-person access keys (one per line)
+.access-keys

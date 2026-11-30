@@ -76,6 +76,20 @@ Full guide: **`docs/FLY-GUIDE.md`** · connect-your-PC guide:
 
 ---
 
+## Part 2.5 — Sharing with another person (or 3)
+
+**You send them the link + a key — but never your own key.** Give each person
+their own, up to 3:
+
+```
+npm run key new brother     # prints a key for that person
+npm run key                 # list keys
+npm run key remove 2        # revoke just one person
+```
+
+Restart the agent after changing keys. Then send that person the tunnel link
+plus *their* key. Full explanation: **`docs/SHARING.md`**
+
 ## Part 3 — Let your AI agent drive it
 
 Every feature is a plain HTTP endpoint, and there's an MCP server too.

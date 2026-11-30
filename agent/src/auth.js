@@ -3,9 +3,11 @@
  * Secret-key auth for the agent.
  *
  * Keys come from (in order):
- *   1. ACCESS_KEYS env (comma-separated, up to 3 users)
+ *   1. ACCESS_KEYS env (comma-separated, up to 3 users - one key per person)
  *   2. ACCESS_KEY env (single key)
- *   3. A generated key persisted in <repo>/.access-key (git-ignored)
+ *   3. Keys in <repo>/.access-keys (one per line, up to 3 - see
+ *      `npm run key new`, git-ignored) or a legacy <repo>/.access-key
+ *   4. A newly generated key, persisted to <repo>/.access-key
  *
  * Every REST request and WebSocket connection must present a valid key.
  * Comparison is timing-safe. Failed attempts are rate-limited per IP.
@@ -17,6 +19,9 @@ const path = require('path');
 // Single source of truth for the key file: <repo>/.access-key (git-ignored).
 // `scripts/setup.js` writes the same path, so the key it prints always works.
 const KEY_FILE = path.join(__dirname, '..', '..', '.access-key');
+// Multi-user key list, one key per line (max MAX_KEYS). This is the file
+// `npm run key new` appends to, so you can hand each person their own key.
+const KEY_LIST_FILE = path.join(__dirname, '..', '..', '.access-keys');
 // Older builds wrote agent/.access-key; honour it if it exists so nobody is
 // locked out after upgrading, but never create new keys there.
 const LEGACY_KEY_FILE = path.join(__dirname, '..', '.access-key');
@@ -25,6 +30,21 @@ const KEY_FILES = [KEY_FILE, LEGACY_KEY_FILE];
 
 function generateKey() {
   return crypto.randomBytes(18).toString('base64url');
+}
+
+/** Read the multi-key file, if present (one key per line, # comments ok). */
+function readKeyList() {
+  try {
+    if (!fs.existsSync(KEY_LIST_FILE)) return [];
+    return fs
+      .readFileSync(KEY_LIST_FILE, 'utf8')
+      .split('\n')
+      .map((l) => l.trim())
+      .filter((l) => l && !l.startsWith('#'))
+      .slice(0, MAX_KEYS);
+  } catch (_) {
+    return [];
+  }
 }
 
 function loadKeys() {
@@ -37,6 +57,9 @@ function loadKeys() {
   if (process.env.ACCESS_KEY && process.env.ACCESS_KEY.trim()) {
     return [process.env.ACCESS_KEY.trim()];
   }
+
+  const list = readKeyList();
+  if (list.length) return list;
 
   for (const file of KEY_FILES) {
     try {
@@ -105,4 +128,15 @@ class RateLimiter {
   }
 }
 
-module.exports = { validKeys, isValidKey, keyFromRequest, RateLimiter, KEY_FILE, LEGACY_KEY_FILE };
+module.exports = {
+  validKeys,
+  isValidKey,
+  keyFromRequest,
+  RateLimiter,
+  generateKey,
+  readKeyList,
+  KEY_FILE,
+  KEY_LIST_FILE,
+  LEGACY_KEY_FILE,
+  MAX_KEYS,
+};
