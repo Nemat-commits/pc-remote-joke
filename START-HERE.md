@@ -1,0 +1,111 @@
+# 🚀 START-HERE — one page, start to finish
+
+Forget everything else in this repo for a minute. This is the whole thing.
+
+---
+
+## Part 1 — Install and run on your PC (3 steps)
+
+You need **Node.js 18+** (double-click check: `node -v` in PowerShell).
+If you don't have it: https://nodejs.org → LTS → install with default options.
+
+Then, **one command** (PowerShell in this folder):
+
+```
+npm install
+```
+
+That's it. It installs everything, creates your private access key, and prints
+it at the end. It's safe to run again any time.
+
+Then start it — any one of these:
+
+| How | Command |
+|---|---|
+| Windows | double-click `START.bat` |
+| Mac / Linux | `./start.sh` |
+| Any terminal | `npm start` |
+
+Open **http://localhost:3000**, paste your access key, and you'll see your
+own screen with working mouse and keyboard. 🎉
+
+> Your key is saved in `agent/.access-key`. To pick your own, set
+> `ACCESS_KEY=my-secret` before starting. See `.env.example`.
+
+---
+
+## Part 2 — Use it from outside your house (pick one)
+
+### Option A — Cloudflare Tunnel (easiest, no server, 5 min) ✅ recommended
+
+1. Download `cloudflared-windows-amd64.exe` from
+   https://github.com/cloudflare/cloudflared/releases/latest
+2. Put it in this folder, rename it `cloudflared.exe`
+3. Run:
+   ```
+   .\cloudflared.exe tunnel --url http://localhost:3000
+   ```
+4. It prints `https://something-random.trycloudflare.com` — open that on your
+   phone, enter your key, done.
+
+Full guide: **`docs/TUNNEL-GUIDE.md`**
+
+### Option B — Your own relay server (Fly.io, ~10 min, permanent URL)
+
+```
+cd relay
+fly deploy
+```
+
+Then put your address in `relay-url.txt` (one line, e.g.
+`wss://pc-remote-joke.fly.dev`) and restart the app. In the viewer, tick
+**"Connect via public relay server"**.
+
+Full guide: **`docs/FLY-GUIDE.md`** · connect-your-PC guide:
+**`docs/RELAY-CONNECT.md`**
+
+> ⚠️ Learn from our scars: Fly's **Docker** builds stall on slow/satellite
+> links (it uploads a ~180 MB base image). `relay/fly.toml` now uses
+> **buildpacks** — do not add a `Dockerfile`, or you're back to 10-minute
+> stalls.
+
+---
+
+## Part 3 — Let your AI agent drive it
+
+Every feature is a plain HTTP endpoint, and there's an MCP server too.
+
+**REST** (same key, header `X-Access-Key`):
+
+```
+curl http://localhost:3000/api/status      -H "X-Access-Key: YOUR_KEY"
+curl http://localhost:3000/api/screenshot  -H "X-Access-Key: YOUR_KEY" -o screen.png
+curl -X POST http://localhost:3000/api/mouse/click -H "X-Access-Key: YOUR_KEY" -H "Content-Type: application/json" -d "{\"x\":400,\"y\":300}"
+curl -X POST http://localhost:3000/api/type -H "X-Access-Key: YOUR_KEY" -H "Content-Type: application/json" -d "{\"text\":\"hello\"}"
+```
+
+**MCP** (for Claude/Cursor/Antigravity-style clients):
+
+```
+npm run mcp
+```
+
+Tools: `get_status`, `screenshot`, `move_mouse`, `click`, `scroll`,
+`press_key`, `type_text`, `wait`.
+
+Full guide: **`docs/AI-AGENT.md`**
+
+---
+
+## Where everything lives
+
+```
+START.bat / start.sh    the launcher (auto-installs on first run)
+scripts/setup.js        the one-command installer
+agent/                  the program on your PC (screen + input + API)
+web/                    the browser viewer (also deployable to Vercel)
+relay/                  optional public relay server (Fly.io/Render)
+docs/                   all the plain-language guides
+```
+
+Stuck? `INSTALL.md` has a troubleshooting table. Every guide has one.

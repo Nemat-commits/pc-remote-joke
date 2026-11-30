@@ -26,15 +26,17 @@ Web UI hosted on Vercel (web/) or served by the agent itself
   [docs/RELAY.md](docs/RELAY.md).
   (Cloudflare Tunnel is an alternative — see [docs/DEPLOY.md](docs/DEPLOY.md).)
 
-## 👉 New here? Start with the plain-language guide: [INSTALL.md](INSTALL.md)
-(Windows: double-click `INSTALL.bat`, then `START.bat`. No coding needed.)
+## 👉 New here? Read [START-HERE.md](START-HERE.md) — one page, start to finish.
+
+Handing this to an AI coding agent? Paste
+[docs/ANTIGRAVITY.md](docs/ANTIGRAVITY.md) into it.
 
 ## Quick start (on the PC you want to control)
 
 ```bash
 git clone <this-repo> && cd pc-remote-joke
-cd agent && npm install
-npm start
+npm install      # installs agent deps + creates your access key
+npm start        # then open http://localhost:3000
 ```
 
 The agent prints your **access key** and URLs. Open the URL in a browser,
