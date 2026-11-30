@@ -21,7 +21,9 @@ Web UI hosted on Vercel (web/) or served by the agent itself
 - **Bridge** — same-PC/LAN works with zero config. From anywhere, deploy the
   included **public relay server** (`relay/`, free on Fly.io/Render) — your
   PC connects out to it and viewers connect to it from any network, still
-  protected by your private key. See [docs/RELAY.md](docs/RELAY.md).
+  protected by your private key. Plain-language walkthrough:
+  [docs/FLY-GUIDE.md](docs/FLY-GUIDE.md) · technical details:
+  [docs/RELAY.md](docs/RELAY.md).
   (Cloudflare Tunnel is an alternative — see [docs/DEPLOY.md](docs/DEPLOY.md).)
 
 ## 👉 New here? Start with the plain-language guide: [INSTALL.md](INSTALL.md)

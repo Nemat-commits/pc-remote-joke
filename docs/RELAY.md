@@ -1,5 +1,8 @@
 # 🌍 Public relay server — reach your PC from anywhere
 
+> 👉 **New here?** Follow the plain-language walkthrough:
+> [docs/FLY-GUIDE.md](FLY-GUIDE.md) — step by step, no coding needed.
+
 Your PC is usually **not** on the same network as your phone/other devices,
 so the LAN URL won't work. The fix: a tiny **public relay server** that both
 your PC agent and your viewers connect to. It just forwards screen frames
