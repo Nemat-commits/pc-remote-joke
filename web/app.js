@@ -128,9 +128,19 @@ function send(obj) {
 // ---- Mouse control: normalized 0..1 coords relative to the displayed image ----
 function norm(e) {
   const r = screenEl.getBoundingClientRect();
+  // The <img> uses object-fit: contain, so the picture may be letterboxed
+  // inside the element box. Map against the *picture*, not the box, or
+  // clicks land off-target whenever the aspect ratios differ.
+  const nw = screenEl.naturalWidth || r.width;
+  const nh = screenEl.naturalHeight || r.height;
+  const scale = Math.min(r.width / nw, r.height / nh);
+  const w = nw * scale;
+  const h = nh * scale;
+  const offX = r.left + (r.width - w) / 2;
+  const offY = r.top + (r.height - h) / 2;
   return {
-    x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)),
-    y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)),
+    x: Math.min(1, Math.max(0, (e.clientX - offX) / w)),
+    y: Math.min(1, Math.max(0, (e.clientY - offY) / h)),
   };
 }
 

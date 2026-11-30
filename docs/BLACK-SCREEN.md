@@ -39,7 +39,17 @@ Or run, in PowerShell:
 powercfg /change monitor-timeout-ac 0
 ```
 
-### 3. Check what the agent thinks is happening
+### 3. First, rule out the simple thing: a white screenshot
+```
+curl http://localhost:3000/api/screenshot -H "X-Access-Key: YOUR_KEY" -o shot.png
+```
+Open `shot.png`. If it plainly shows your desktop, **capture is fine** and the
+problem is in the viewer/streaming path — not your PC. Tell your AI agent
+that, because the next steps are then completely different.
+
+If `shot.png` is black too, keep reading.
+
+### 4. Check what the agent thinks is happening
 ```
 curl http://localhost:3000/api/status -H "X-Access-Key: YOUR_KEY"
 ```
@@ -55,6 +65,10 @@ Look at:
 "display": { "hint": "All-black frames are being captured: ..." }
 ```
 
+- `"frameCount"` climbing and `"lastFrameAgeMs"` small → frames really are
+  being produced. If `/api/screenshot` is a good picture, the bug is in the
+  streaming/viewer path, not capture.
+- `"lastFrameBlack": false` → the decoded frame had real content.
 - `"blackFrames": 0` → capture is fine; the black frame is real (locked /
   asleep / DRM).
 - `"blackFrames"` climbing → the agent is capturing an empty desktop. Unlock
@@ -62,7 +76,7 @@ Look at:
 - `"mode": "demo"` → capture is not working at all (different problem — see
   below).
 
-### 4. Watch the agent's black window
+### 5. Watch the agent's black window
 It prints hints as this happens:
 ```
 [screen] captured an all-black frame. The display may be off, the session
@@ -70,7 +84,7 @@ It prints hints as this happens:
 [screen] still black — trying capture target: display 1
 ```
 
-### 5. Multi-monitor
+### 6. Multi-monitor
 The agent tries the default display, then display 0, 1, and named displays,
 switching after 10 consecutive black frames. If none work, set it explicitly:
 
@@ -79,7 +93,7 @@ set PC_REMOTE_DISPLAY=0
 ```
 (0 = first monitor, 1 = second, etc.) — then restart the agent.
 
-### 6. If `"mode": "demo"`
+### 7. If `"mode": "demo"`
 That means the capture library isn't working at all (antivirus quarantine,
 missing tool, or a headless session). You'll see a *synthetic* desktop with a
 red badge instead of your real screen. Fix:

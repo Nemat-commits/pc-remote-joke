@@ -131,6 +131,10 @@ class ScreenCapture {
     this._blackStreak = 0;        // consecutive all-black frames
     this.blackFrames = 0;         // cumulative, for diagnostics
     this.lastError = null;        // last capture error message
+    this.frameCount = 0;          // frames captured
+    this.lastFrameTs = 0;         // when the last frame was produced
+    this.lastFrameBytes = 0;      // PNG size of the last frame
+    this.lastFrameBlack = false;  // was the last frame all-black?
   }
 
   /** Human-readable description of what we're capturing with. */
@@ -148,6 +152,16 @@ class ScreenCapture {
   }
 
   async capture() {
+    const out = await this._capture();
+    if (Buffer.isBuffer(out)) {
+      this.frameCount++;
+      this.lastFrameTs = Date.now();
+      this.lastFrameBytes = out.length;
+    }
+    return out;
+  }
+
+  async _capture() {
     if (this.mode === 'real') {
       try {
         const target = CAPTURE_SCREENS[this._screenIdx];
@@ -178,7 +192,9 @@ class ScreenCapture {
    * consecutive black frames and only a bounded number of times.
    */
   _checkBlack(buf) {
-    if (!looksBlack(buf)) {
+    const black = looksBlack(buf);
+    this.lastFrameBlack = black;
+    if (!black) {
       this._blackStreak = 0;
       return;
     }
@@ -205,6 +221,10 @@ class ScreenCapture {
       height: this.height,
       captureTarget: this.mode === 'real' ? this.describeTarget() : 'demo',
       blackFrames: this.blackFrames,
+      lastFrameBlack: this.lastFrameBlack,
+      frameCount: this.frameCount,
+      lastFrameAgeMs: this.lastFrameTs ? Date.now() - this.lastFrameTs : null,
+      lastFrameBytes: this.lastFrameBytes,
       lastError: this.lastError,
     };
   }
