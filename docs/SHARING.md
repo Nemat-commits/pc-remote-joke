@@ -89,3 +89,11 @@ It does not need your personal key.
 - **Anyone with the link + a valid key has full control of your PC** — they can
   open your files, your browser, your email. Only share with people you'd let
   sit at your keyboard.
+
+---
+
+## "It connected but the screen is black"
+
+That's a capture problem, not an access problem — the key worked. See
+**`docs/BLACK-SCREEN.md`**. Short version: unlock the PC, wake the monitor,
+and check `blackFrames` in `/api/status`.

@@ -11,7 +11,7 @@
     "mcp": "node agent/src/mcp-server.js",
     "key": "node scripts/keys.js",
     "relay": "node relay/src/index.js",
-    "test": "node --test agent/test/auth.test.js agent/test/input.test.js"
+    "test": "node --test agent/test/auth.test.js agent/test/input.test.js agent/test/screen.test.js"
   },
   "engines": {
     "node": ">=18"

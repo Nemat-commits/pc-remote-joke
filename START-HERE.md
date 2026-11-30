@@ -127,4 +127,10 @@ relay/                  optional public relay server (Fly.io/Render)
 docs/                   all the plain-language guides
 ```
 
-Stuck? `INSTALL.md` has a troubleshooting table. Every guide has one.
+Stuck?
+
+- Black screen after connecting → **`docs/BLACK-SCREEN.md`**
+- Clicks do nothing / `Input mode : demo` → **`docs/INPUT.md`**
+- Login/key problems, install problems → **`INSTALL.md`** troubleshooting table
+
+Every guide has a troubleshooting table.

@@ -69,7 +69,13 @@ app.get('/api/status', requireKey, (_req, res) => {
     mode: screen.mode,
     inputMode: input.mode,
     inputBackend: input.name,
-    screen: { width: screen.width, height: screen.height },
+    screen: screen.report(),
+    display: {
+      hint:
+        screen.blackFrames > 5
+          ? 'All-black frames are being captured: the display is off, the session is locked, or you are on a secure/UAC desktop. Unlock the PC and keep the monitor awake.'
+          : undefined,
+    },
     fps,
     clients: wss.clients.size + relayViewers.size,
     maxClients: MAX_CLIENTS,
@@ -301,8 +307,12 @@ server.listen(PORT, HOST, () => {
   console.log('');
   console.log('  PC Remote Agent running');
   console.log('  ───────────────────────');
-  console.log(`  Screen mode : ${screen.mode}`);
+  console.log(`  Screen mode : ${screen.mode}  (${screen.describeTarget ? screen.describeTarget() : 'n/a'})`);
   console.log(`  Input mode  : ${input.mode}  (${input.name})`);
+  if (screen.mode === 'demo') {
+    console.log('  [screen] WARNING: no real screen capture. On Windows this usually');
+    console.log('           means the capture tool is missing or blocked by antivirus.');
+  }
   console.log(`  Local URL   : http://localhost:${PORT}`);
   const nets = os.networkInterfaces();
   for (const name of Object.keys(nets)) {

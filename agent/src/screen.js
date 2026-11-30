@@ -10,6 +10,14 @@
  * The demo desktop draws windows, a clock-ish pattern, and — importantly —
  * a virtual cursor that moves in response to input events, so you can see
  * remote control working even without a real display.
+ *
+ * All-black frames: a capture can "succeed" and still return an empty
+ * desktop. That happens when the screen is locked, the session is an RDP
+ * session that disconnects on lock, the display sleeps, or Windows is on a
+ * secure desktop (UAC/login). We keep a handful of candidate capture
+ * commands, and if every frame we get is black we switch to the next one.
+ * `GET /api/status` reports `screen.blackFrames` and `screen.lastError` so
+ * this is diagnosable instead of a mystery.
  */
 const { PNG } = require('pngjs');
 
@@ -23,6 +31,38 @@ try {
 
 const DEMO_W = 1280;
 const DEMO_H = 720;
+
+/**
+ * Capture commands to try, in order (screenshot-desktop's `screen` option).
+ * `undefined` = let the library pick its default.
+ */
+const CAPTURE_SCREENS = [undefined, '0', '1', '\\.\\DISPLAY1', '\\.\\DISPLAY2'];
+
+/** Sample the decoded frame: is it (essentially) all one dark colour? */
+function looksBlack(pngBuffer) {
+  let png;
+  try {
+    png = PNG.sync.read(pngBuffer, { skipRescale: true });
+  } catch (_) {
+    return false; // undecodable: let the caller deal with it
+  }
+  const { data, width, height } = png;
+  if (!data || !width || !height) return false;
+  // Sample a grid of ~400 points, ignoring the alpha channel.
+  const stepX = Math.max(1, Math.floor(width / 20));
+  const stepY = Math.max(1, Math.floor(height / 20));
+  let dark = 0;
+  let total = 0;
+  for (let y = 0; y < height; y += stepY) {
+    for (let x = 0; x < width; x += stepX) {
+      const i = (y * width + x) * 4;
+      const lum = (data[i] + data[i + 1] + data[i + 2]) / 3;
+      if (lum < 8) dark++;
+      total++;
+    }
+  }
+  return total > 0 && dark / total > 0.98;
+}
 
 function setPx(png, x, y, r, g, b, a = 255) {
   if (x < 0 || y < 0 || x >= png.width || y >= png.height) return;
@@ -87,6 +127,16 @@ class ScreenCapture {
     this.width = DEMO_W;
     this.height = DEMO_H;
     this._demoState = { cursor: { x: 0.5, y: 0.5 }, lastKey: null };
+    this._screenIdx = 0;          // which capture command we're on
+    this._blackStreak = 0;        // consecutive all-black frames
+    this.blackFrames = 0;         // cumulative, for diagnostics
+    this.lastError = null;        // last capture error message
+  }
+
+  /** Human-readable description of what we're capturing with. */
+  describeTarget() {
+    const target = CAPTURE_SCREENS[this._screenIdx];
+    return target === undefined ? 'default display' : `display ${target}`;
   }
 
   /** Update demo-mode virtual cursor (no-op in real mode). */
@@ -100,21 +150,63 @@ class ScreenCapture {
   async capture() {
     if (this.mode === 'real') {
       try {
-        const buf = await screenshotDesktop();
+        const target = CAPTURE_SCREENS[this._screenIdx];
+        const buf = await (target === undefined ? screenshotDesktop() : screenshotDesktop({ screen: target }));
         // screenshot-desktop returns PNG; parse size cheaply from IHDR
         if (buf && buf.length > 24 && buf.readUInt32BE(16)) {
           this.width = buf.readUInt32BE(16);
           this.height = buf.readUInt32BE(20);
         }
+        this.lastError = null;
+        this._checkBlack(buf);
         return buf;
       } catch (err) {
-        console.warn('[screen] screenshot-desktop failed, falling back to demo mode:', err.message);
+        this.lastError = err.message;
+        console.warn('[screen] capture failed, falling back to demo mode:', err.message);
         this.mode = 'demo';
       }
     }
     this.width = DEMO_W;
     this.height = DEMO_H;
     return renderDemoScreen(this._demoState);
+  }
+
+  /**
+   * Track all-black frames and try the next capture target when we're clearly
+   * grabbing an empty desktop. Deliberately conservative: a black lock screen
+   * or full-screen game is legitimate, so we only rotate after several
+   * consecutive black frames and only a bounded number of times.
+   */
+  _checkBlack(buf) {
+    if (!looksBlack(buf)) {
+      this._blackStreak = 0;
+      return;
+    }
+    this._blackStreak++;
+    this.blackFrames++;
+    if (this._blackStreak === 1) {
+      console.warn(
+        '[screen] captured an all-black frame. The display may be off, the ' +
+        'session locked, or you are on a secure desktop (UAC/login).'
+      );
+    }
+    if (this._blackStreak > 0 && this._blackStreak % 10 === 0 && this._screenIdx < CAPTURE_SCREENS.length - 1) {
+      this._screenIdx++;
+      console.warn(`[screen] still black — trying capture target: ${this.describeTarget()}`);
+      this._blackStreak = 0;
+    }
+  }
+
+  /** Diagnostics for /api/status. */
+  report() {
+    return {
+      mode: this.mode,
+      width: this.width,
+      height: this.height,
+      captureTarget: this.mode === 'real' ? this.describeTarget() : 'demo',
+      blackFrames: this.blackFrames,
+      lastError: this.lastError,
+    };
   }
 
   /** Nearest-neighbour downscale of a PNG buffer to max dimension. */
@@ -140,4 +232,4 @@ class ScreenCapture {
   }
 }
 
-module.exports = { ScreenCapture, DEMO_W, DEMO_H };
+module.exports = { ScreenCapture, DEMO_W, DEMO_H, looksBlack, CAPTURE_SCREENS };
