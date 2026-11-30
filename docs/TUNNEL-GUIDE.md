@@ -41,12 +41,25 @@ Access key : a1b2c3d4-...
 
 **Leave that window open.** Copy the access key — you'll need it in Step 4.
 
+## Shortcut — double-click `TUNNEL.bat`
+
+If you'd rather not type anything: double-click **`TUNNEL.bat`** in the
+`pc-remote-joke` folder. It downloads the helper on first run, starts the
+agent if needed, opens the tunnel, and prints your public address. Then jump
+to **Step 4**. (Steps 1–3 below are the same thing by hand, if you want to
+see what it does.)
+
 ## Step 2 — Download Cloudflare's little helper
 
 1. Go to **https://github.com/cloudflare/cloudflared/releases/latest**
 2. Find the file named **`cloudflared-windows-amd64.exe`** and download it.
 3. Move it into your `pc-remote-joke` folder.
 4. **Rename it to `cloudflared.exe`** (right-click → Rename). Simpler to type.
+
+   Or in PowerShell, one line that does steps 2–3 for you:
+   ```
+   curl.exe -L -o cloudflared.exe https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe
+   ```
 
 > That's all it is — one single file, about 30 MB. Nothing installs itself.
 

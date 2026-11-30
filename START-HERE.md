@@ -42,15 +42,16 @@ own screen with working mouse and keyboard. 🎉
 
 ### Option A — Cloudflare Tunnel (easiest, no server, 5 min) ✅ recommended
 
-1. Download `cloudflared-windows-amd64.exe` from
-   https://github.com/cloudflare/cloudflared/releases/latest
-2. Put it in this folder, rename it `cloudflared.exe`
-3. Run:
-   ```
-   .\cloudflared.exe tunnel --url http://localhost:3000
-   ```
-4. It prints `https://something-random.trycloudflare.com` — open that on your
-   phone, enter your key, done.
+**Double-click `TUNNEL.bat`.** It downloads the helper on first run, starts
+the agent, opens the tunnel and prints your public address. Then open that
+address on any device and enter your key.
+
+By hand, that's just:
+
+```
+curl.exe -L -o cloudflared.exe https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe
+.\cloudflared.exe tunnel --url http://localhost:3000
+```
 
 Full guide: **`docs/TUNNEL-GUIDE.md`**
 
