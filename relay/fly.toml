@@ -2,7 +2,7 @@
 # Usage:  cd relay && fly launch --no-deploy   (first time, pick a name)
 #         fly deploy
 app = "pc-remote-relay"
-primary_region = "iad"
+primary_region = "bom"
 
 [build]
   dockerfile = "Dockerfile"
