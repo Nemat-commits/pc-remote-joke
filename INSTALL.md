@@ -82,9 +82,9 @@ Access key  : xK9f...your-secret-key...
 - **Same Wi-Fi:** the black window also prints a **LAN URL** like
   `http://192.168.1.5:3000`. Open that on the other device (same Wi-Fi)
   and enter the same key.
-- **From anywhere (outside your home):** ask for the free Cloudflare
-  Tunnel steps — it gives you a public link you can open from anywhere.
-  See `docs/DEPLOY.md`.
+- **From anywhere (outside your home):** deploy the free **public relay
+  server** (`relay/` folder) once — then your PC connects to it and you
+  connect from anywhere with your key. Step-by-step: `docs/RELAY.md`.
 
 ## Stopping the app
 

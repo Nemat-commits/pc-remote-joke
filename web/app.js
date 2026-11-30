@@ -13,6 +13,7 @@ let lastPingTs = 0;
 // Remember last agent URL + key (local only — never sent anywhere except your agent)
 $('agentUrl').value = localStorage.getItem('pcr_agent') || '';
 $('keyInput').value = localStorage.getItem('pcr_key') || '';
+$('relayMode').checked = localStorage.getItem('pcr_relay') === '1';
 
 function toWsUrl(raw) {
   raw = (raw || '').trim();
@@ -61,6 +62,17 @@ function connect() {
     let msg;
     try { msg = JSON.parse(ev.data); } catch (_) { return; }
     switch (msg.type) {
+      case 'hello_ok':
+        overlayEl.textContent = msg.agentOnline ? 'Connected to relay — waiting for agent…' : 'Relay connected — waiting for your PC agent to come online…';
+        overlayEl.classList.remove('hidden');
+        break;
+      case 'agent_online':
+        overlayEl.textContent = 'Your PC is online — waiting for first frame…';
+        break;
+      case 'agent_offline':
+        overlayEl.textContent = 'Your PC went offline. Waiting for it to reconnect…';
+        overlayEl.classList.remove('hidden');
+        break;
       case 'auth_ok':
         connected = true;
         showViewer();

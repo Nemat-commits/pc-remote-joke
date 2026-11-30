@@ -18,10 +18,11 @@ Web UI hosted on Vercel (web/) or served by the agent itself
   mouse/keyboard, serves the viewer UI + an AI-friendly REST API.
 - **Web viewer** (`web/`) — zero-build static page. Deploy to **Vercel** in
   one click, or just open it from the agent (`http://localhost:3000`).
-- **Bridge** — same-PC/LAN works with zero config. From anywhere, expose the
-  agent with a free [Cloudflare Tunnel](docs/DEPLOY.md). Vercel alone can't
-  do this job (no persistent WebSockets / screen capture) — see
-  [docs/DEPLOY.md](docs/DEPLOY.md) for the full picture.
+- **Bridge** — same-PC/LAN works with zero config. From anywhere, deploy the
+  included **public relay server** (`relay/`, free on Fly.io/Render) — your
+  PC connects out to it and viewers connect to it from any network, still
+  protected by your private key. See [docs/RELAY.md](docs/RELAY.md).
+  (Cloudflare Tunnel is an alternative — see [docs/DEPLOY.md](docs/DEPLOY.md).)
 
 ## 👉 New here? Start with the plain-language guide: [INSTALL.md](INSTALL.md)
 (Windows: double-click `INSTALL.bat`, then `START.bat`. No coding needed.)

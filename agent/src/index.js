@@ -4,14 +4,17 @@
  *
  * Serves:
  *   - The web viewer UI (same files deployed to Vercel) at /
- *   - A WebSocket stream: JPEG/PNG screen frames + mouse/keyboard events
+ *   - A local WebSocket stream: screen frames + mouse/keyboard events
  *   - A REST API for AI agents: /api/status, /api/screenshot, /api/mouse/*,
  *     /api/key, /api/type  (all protected by your secret key)
+ *   - Optional outbound connection to the public relay server
+ *     (RELAY_URL) so viewers can reach you from anywhere — no LAN needed.
  *
  * Env:
  *   PORT        (default 3000)
  *   HOST        (default 0.0.0.0 — needed for LAN access)
  *   ACCESS_KEY  (single secret) or ACCESS_KEYS (comma list, max 3)
+ *   RELAY_URL   (e.g. wss://pc-remote-relay.fly.dev — public relay)
  *   MAX_CLIENTS (default 3)
  *   FPS         (default 3, max 10)
  *   FRAME_MAX_DIM (default 1280 — downscale frames to this max dimension)
@@ -23,11 +26,13 @@ const WebSocket = require('ws');
 const { validKeys, isValidKey, keyFromRequest, RateLimiter } = require('./auth');
 const { ScreenCapture } = require('./screen');
 const { InputController } = require('./input');
+const { RelayClient } = require('./relay-client');
 
 const PORT = parseInt(process.env.PORT || '3000', 10);
 const HOST = process.env.HOST || '0.0.0.0';
 const MAX_CLIENTS = parseInt(process.env.MAX_CLIENTS || '3', 10);
 const FRAME_MAX_DIM = parseInt(process.env.FRAME_MAX_DIM || '1280', 10);
+const RELAY_URL = (process.env.RELAY_URL || '').trim();
 
 const screen = new ScreenCapture();
 const input = new InputController(screen);
@@ -35,7 +40,7 @@ const limiter = new RateLimiter({ maxFails: 10, windowMs: 60_000 });
 
 const startedAt = Date.now();
 let fps = Math.min(10, Math.max(1, parseInt(process.env.FPS || '3', 10)));
-let controller = null; // ws client holding control lock (one-to-one)
+let controller = null; // client object holding control lock (one-to-one)
 
 const app = express();
 app.use(express.json({ limit: '1mb' }));
@@ -65,9 +70,10 @@ app.get('/api/status', requireKey, (_req, res) => {
     inputMode: input.mode,
     screen: { width: screen.width, height: screen.height },
     fps,
-    clients: wss.clients.size,
+    clients: wss.clients.size + relayViewers.size,
     maxClients: MAX_CLIENTS,
     controllerActive: !!controller,
+    relayConnected: !!relayClient && relayClient.connected,
     uptimeMs: Date.now() - startedAt,
     recentInput: input.log.slice(-10),
   });
@@ -127,28 +133,80 @@ app.post('/api/config', requireKey, (req, res) => {
 const WEB_DIR = path.join(__dirname, '..', '..', 'web');
 app.use(express.static(WEB_DIR, { index: 'index.html' }));
 
-// ---- HTTP + WebSocket server ----
+// ---- shared client handling (local WS + relay viewers) ----
+// A "client" is { send(obj), authed, id?, ip? }. Both transports use it.
+async function handleClientMessage(client, msg) {
+  if (!client.authed) {
+    if (msg.type === 'auth' && isValidKey(msg.key)) {
+      client.authed = true;
+      client.send({
+        type: 'auth_ok',
+        screen: { width: screen.width, height: screen.height },
+        mode: screen.mode,
+        fps,
+        maxClients: MAX_CLIENTS,
+      });
+      broadcastFrame(client).catch(() => {});
+    } else {
+      client.send({ type: 'auth_fail', error: 'Invalid key' });
+    }
+    return;
+  }
+
+  try {
+    switch (msg.type) {
+      case 'ping': client.send({ type: 'pong', ts: msg.ts }); break;
+      case 'config':
+        if (msg.fps) fps = Math.min(10, Math.max(1, parseInt(msg.fps, 10) || fps));
+        client.send({ type: 'config_ok', fps });
+        break;
+      case 'mouse_move': await input.move(msg.x, msg.y, !!msg.absolute); break;
+      case 'mouse_click': await input.click(msg.button || 'left', msg.x, msg.y, !!msg.absolute); break;
+      case 'mouse_scroll': await input.scroll(msg.deltaX || 0, msg.deltaY || 0); break;
+      case 'key': await input.key(msg.code, msg.down !== false); break;
+      case 'type': await input.type(msg.text || ''); break;
+      case 'screenshot': broadcastFrame(client).catch(() => {}); break;
+      case 'take_control':
+        if (!controller || controller === client) { controller = client; client.send({ type: 'control', you: true }); }
+        else client.send({ type: 'control', you: false, error: 'Another viewer has control' });
+        break;
+      case 'release_control':
+        if (controller === client) controller = null;
+        client.send({ type: 'control', you: false });
+        break;
+    }
+  } catch (err) {
+    client.send({ type: 'error', error: err.message });
+  }
+}
+
+function onClientGone(client) {
+  if (controller === client) controller = null;
+  input.releaseAll().catch(() => {});
+}
+
+// ---- local WebSocket server ----
 const server = http.createServer(app);
 const wss = new WebSocket.Server({ server });
 
-function send(ws, obj) {
-  if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj));
-}
-
 wss.on('connection', (ws, req) => {
-  const ip = req.socket.remoteAddress || 'unknown';
   ws.isAlive = true;
-  ws.authed = false;
   ws.on('pong', () => { ws.isAlive = true; });
 
-  // Allow key via query string for browser clients: ws://host:3000/?key=...
+  const client = {
+    authed: false,
+    send: (obj) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj)); },
+  };
+  ws._client = client;
+
   const url = new URL(req.url, 'http://localhost');
   const qKey = url.searchParams.get('key');
   if (qKey && isValidKey(qKey)) {
-    ws.authed = true;
-    onAuthed(ws);
+    client.authed = true;
+    client.send({ type: 'auth_ok', screen: { width: screen.width, height: screen.height }, mode: screen.mode, fps, maxClients: MAX_CLIENTS });
+    broadcastFrame(client).catch(() => {});
   } else if (wss.clients.size > MAX_CLIENTS) {
-    send(ws, { type: 'error', error: `Server full (max ${MAX_CLIENTS} viewers)` });
+    client.send({ type: 'error', error: `Server full (max ${MAX_CLIENTS} viewers)` });
     ws.close(1013, 'full');
     return;
   }
@@ -156,79 +214,79 @@ wss.on('connection', (ws, req) => {
   ws.on('message', async (raw) => {
     let msg;
     try { msg = JSON.parse(raw.toString()); } catch (_) { return; }
-
-    if (!ws.authed) {
-      if (msg.type === 'auth' && isValidKey(msg.key)) {
-        const { allowed } = limiter.check(ip);
-        if (!allowed) { send(ws, { type: 'auth_fail', error: 'Too many attempts' }); return; }
-        ws.authed = true;
-        limiter.recordSuccess(ip);
-        onAuthed(ws);
-      } else {
-        limiter.recordFail(ip);
-        send(ws, { type: 'auth_fail', error: 'Invalid key' });
-      }
-      return;
-    }
-
-    try {
-      switch (msg.type) {
-        case 'ping': send(ws, { type: 'pong', ts: msg.ts }); break;
-        case 'config':
-          if (msg.fps) fps = Math.min(10, Math.max(1, parseInt(msg.fps, 10) || fps));
-          send(ws, { type: 'config_ok', fps });
-          break;
-        case 'mouse_move': await input.move(msg.x, msg.y, !!msg.absolute); break;
-        case 'mouse_click': await input.click(msg.button || 'left', msg.x, msg.y, !!msg.absolute); break;
-        case 'mouse_scroll': await input.scroll(msg.deltaX || 0, msg.deltaY || 0); break;
-        case 'key': await input.key(msg.code, msg.down !== false); break;
-        case 'type': await input.type(msg.text || ''); break;
-        case 'screenshot': await pushFrame(ws); break;
-        case 'take_control':
-          if (!controller || controller === ws) { controller = ws; send(ws, { type: 'control', you: true }); }
-          else send(ws, { type: 'control', you: false, error: 'Another viewer has control' });
-          break;
-        case 'release_control':
-          if (controller === ws) controller = null;
-          send(ws, { type: 'control', you: false });
-          break;
-      }
-    } catch (err) {
-      send(ws, { type: 'error', error: err.message });
-    }
+    await handleClientMessage(client, msg);
   });
-
-  ws.on('close', () => {
-    if (controller === ws) controller = null;
-    input.releaseAll().catch(() => {});
-  });
+  ws.on('close', () => onClientGone(client));
 });
 
-function onAuthed(ws) {
-  send(ws, {
-    type: 'auth_ok',
-    screen: { width: screen.width, height: screen.height },
-    mode: screen.mode,
-    fps,
-    maxClients: MAX_CLIENTS,
+// ---- relay (public server) connection ----
+const relayViewers = new Map(); // viewerId -> client
+let relayClient = null;
+
+if (RELAY_URL) {
+  relayClient = new RelayClient({
+    url: RELAY_URL,
+    key: validKeys[0],
+    onViewerMessage: (viewerId, msg) => {
+      let client = relayViewers.get(viewerId);
+      if (!client) {
+        client = {
+          authed: false,
+          id: viewerId,
+          send: (obj) => relayClient.sendTo(viewerId, obj),
+        };
+        relayViewers.set(viewerId, client);
+      }
+      handleClientMessage(client, msg).catch(() => {});
+    },
+    onViewerLeft: (viewerId) => {
+      const client = relayViewers.get(viewerId);
+      if (client) { onClientGone(client); relayViewers.delete(viewerId); }
+    },
+    onStatus: (up) => console.log(up ? '[relay] connected to public relay server' : '[relay] disconnected from relay (will retry)'),
   });
-  pushFrame(ws).catch(() => {});
+  relayClient.connect();
 }
 
-async function pushFrame(ws) {
+// ---- frame broadcast (capture once, send to local clients + relay) ----
+async function broadcastFrame(onlyClient) {
   try {
     const buf = await screen.capture();
     const small = screen.downscale(buf, FRAME_MAX_DIM);
-    send(ws, {
+    const frame = {
       type: 'frame',
       data: 'data:image/png;base64,' + small.toString('base64'),
       width: screen.width, height: screen.height,
       ts: Date.now(),
+    };
+    if (onlyClient) {
+      onlyClient.send(frame);
+      return;
+    }
+    wss.clients.forEach((ws) => {
+      if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(frame));
     });
-  } catch (_) { /* client gone */ }
+    if (relayClient && relayClient.connected) relayClient.send(frame);
+  } catch (_) { /* no clients / capture failed */ }
 }
 
-// Keepalive
+// Frame loop with dynamic FPS
+let frameTimer = null;
+let frameMs = 0;
+function frameLoop() {
+  const hasLocal = [...wss.clients].some((ws) => ws.readyState === WebSocket.OPEN);
+  const hasRelay = relayClient && relayClient.connected && relayViewers.size > 0;
+  if (hasLocal || hasRelay) broadcastFrame();
+}
+function resetFrameTimer() {
+  frameMs = Math.round(1000 / fps);
+  if (frameTimer) clearInterval(frameTimer);
+  frameTimer = setInterval(frameLoop, frameMs);
+}
+resetFrameTimer();
+setInterval(() => { if (Math.round(1000 / fps) !== frameMs) resetFrameTimer(); }, 1000);
+
+// Keepalive for local sockets
 setInterval(() => {
   wss.clients.forEach((ws) => {
     if (!ws.isAlive) return ws.terminate();
@@ -236,22 +294,6 @@ setInterval(() => {
     ws.ping();
   });
 }, 30_000);
-
-// Dynamic FPS changes need interval reset — simple approach: rebuild timer
-let frameTimer = setInterval(frameLoop, Math.round(1000 / fps));
-function frameLoop() {
-  if (wss.clients.size === 0) return;
-  wss.clients.forEach((ws) => { if (ws.authed) pushFrame(ws); });
-}
-setInterval(() => {
-  const want = Math.round(1000 / fps);
-  if (frameTimer && want !== frameTimer._ms) {
-    clearInterval(frameTimer);
-    frameTimer = setInterval(frameLoop, want);
-    frameTimer._ms = want;
-  }
-}, 1000);
-frameTimer._ms = Math.round(1000 / fps);
 
 server.listen(PORT, HOST, () => {
   const os = require('os');
@@ -266,6 +308,7 @@ server.listen(PORT, HOST, () => {
       if (n.family === 'IPv4' && !n.internal) console.log(`  LAN URL     : http://${n.address}:${PORT}`);
     }
   }
+  if (RELAY_URL) console.log(`  Relay URL   : ${RELAY_URL}  (reachable from anywhere)`);
   console.log(`  Access key  : ${validKeys.join(' , ')}`);
   console.log('  (Keep this key secret — anyone with it can control this PC)');
   console.log('');

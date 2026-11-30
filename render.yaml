@@ -1,0 +1,12 @@
+# Render.com deploy config for the PC Remote Relay.
+# In Render: New -> Blueprint -> point at this repo (or create a Web Service
+# manually with: Build "cd relay && npm install", Start "node relay/src/index.js")
+services:
+  - type: web
+    name: pc-remote-relay
+    runtime: node
+    buildCommand: "cd relay && npm install"
+    startCommand: "node relay/src/index.js"
+    envVars:
+      - key: PORT
+        value: 10000
