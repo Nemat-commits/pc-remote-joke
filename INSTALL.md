@@ -110,6 +110,8 @@ Anyone who knows the Access Key can see your screen **and control your PC**
 | What you see | What to do |
 |---|---|
 | "Node.js is not installed" | Follow the steps in Step 1 — install it from nodejs.org, then run the installer again |
+| `Cannot find module 'express'` | The libraries aren't installed yet. Double-click `INSTALL.bat` once (or just `START.bat` — it now installs them automatically on first run) |
+| `npm install` fails | Usually no internet. Check your connection and try `START.bat` again |
 | Browser says "can't reach this site" | Make sure the black window is still open and says "PC Remote Agent running" |
 | "Invalid access key" | Copy the key exactly from the black window (no spaces) and try again |
 | App shows a fake "DEMO SCREEN" | You're on a computer without a real screen (like a server). On a normal desktop PC it shows your real screen |

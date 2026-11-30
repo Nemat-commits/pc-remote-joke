@@ -7,3 +7,6 @@ node_modules/
 
 # flyctl local state
 .fly/
+
+# optional relay address (one line, e.g. wss://pc-remote-joke.fly.dev)
+relay-url.txt
