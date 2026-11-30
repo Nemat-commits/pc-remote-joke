@@ -2,12 +2,18 @@
 /**
  * Mouse + keyboard injection.
  *
- * Real mode: `@nut-tree/nut-js` (optional native dep) drives the actual OS
- * cursor/keyboard. If unavailable (headless sandbox, missing display), we
- * run in demo mode: input is logged and mirrored into the synthetic demo
- * screen's virtual cursor so the pipeline is still fully testable.
+ * Backend priority:
+ *   1. `@nut-tree/nut-js`  — cross-platform native module, if it installed.
+ *   2. Windows PowerShell helper (`input-win.js`) — Win32 SendInput through
+ *      P/Invoke. No compiler, no native module. This is what most Windows
+ *      users end up with, since nut.js needs a build toolchain.
+ *   3. Demo mode — no OS control at all: input is logged and mirrored into
+ *      the synthetic demo screen (headless sandboxes, CI).
  *
- * Coordinates: the wire protocol uses normalized 0..1 (relative to screen)
+ * `mode` is 'real' for backends 1–2 and 'demo' for 3. `/api/status` and the
+ * startup banner report it, so it is always obvious whether input is live.
+ *
+ * Coordinates: the wire protocol uses normalized 0..1 (relative to the screen)
  * so it works across resolutions. `absolute: true` switches to pixels.
  */
 let nut = null;
@@ -17,6 +23,8 @@ try {
 } catch (_) {
   nut = null;
 }
+
+const { WindowsInput } = require('./input-win');
 
 // Map browser KeyboardEvent.code -> nut.js Key name
 const CODE_TO_KEY = {};
@@ -40,12 +48,56 @@ Object.assign(CODE_TO_KEY, {
 });
 for (let f = 1; f <= 12; f++) CODE_TO_KEY[`F${f}`] = `F${f}`;
 
+/** Try to construct the Windows fallback; null when unavailable. */
+function makeWindowsBackend(screen) {
+  if (process.platform !== 'win32') return null;
+  if (process.env.PC_REMOTE_INPUT === 'demo') return null;
+  if (process.env.PC_REMOTE_INPUT === 'powershell' || !nut) {
+    try {
+      const be = new WindowsInput();
+      be.setScreenSize(screen.width, screen.height);
+      return be;
+    } catch (err) {
+      console.warn('[input] Windows helper unavailable:', err.message);
+      return null;
+    }
+  }
+  return null;
+}
+
 class InputController {
   constructor(screen) {
     this.screen = screen;
-    this.mode = nut ? 'real' : 'demo';
     this._pressed = new Set();
-    this.log = []; // recent demo-mode events (for /api/status debugging)
+    this.log = []; // recent events (for /api/status debugging)
+    this.win = makeWindowsBackend(screen);
+
+    if (nut && !process.env.PC_REMOTE_INPUT) {
+      this.backend = 'nut';
+      this.mode = 'real';
+      this.name = 'nut-js';
+    } else if (this.win) {
+      this.backend = 'windows';
+      this.mode = 'real';
+      this.name = 'windows-sendinput';
+    } else {
+      this.backend = 'demo';
+      this.mode = 'demo';
+      this.name = 'demo';
+    }
+  }
+
+  /** True once a real backend is confirmed working (Windows helper boots async). */
+  async ready() {
+    if (this.backend !== 'windows') return this.mode === 'real';
+    const ok = await this.win.ready();
+    if (!ok) {
+      this.backend = 'demo';
+      this.mode = 'demo';
+      this.name = 'demo';
+      console.warn('[input] Windows input helper failed to start; falling back to demo input');
+    }
+    return ok;
   }
 
   _record(ev) {
@@ -54,7 +106,7 @@ class InputController {
   }
 
   async _size() {
-    if (this.mode === 'real' && nut) {
+    if (this.backend === 'nut' && nut) {
       try {
         const s = await nut.screen.size();
         return { w: s.width, h: s.height };
@@ -68,8 +120,11 @@ class InputController {
     const px = absolute ? Math.round(x) : Math.round(x * w);
     const py = absolute ? Math.round(y) : Math.round(y * h);
     this._record({ type: 'mouse_move', x: px, y: py });
-    if (this.mode === 'real' && nut) {
+    if (this.backend === 'nut' && nut) {
       await nut.mouse.setPosition({ x: px, y: py });
+    } else if (this.backend === 'windows') {
+      if (this.win._screenSize === undefined) this.win.setScreenSize(w, h);
+      await this.win.move(px, py, true);
     } else {
       this.screen.setDemoCursor(px / w, py / h);
     }
@@ -79,9 +134,12 @@ class InputController {
   async click(button = 'left', x, y, absolute = false) {
     if (x !== undefined && y !== undefined) await this.move(x, y, absolute);
     this._record({ type: 'mouse_click', button });
-    if (this.mode === 'real' && nut) {
+    if (this.backend === 'nut' && nut) {
       const btn = { left: nut.Button.LEFT, right: nut.Button.RIGHT, middle: nut.Button.MIDDLE }[button] || nut.Button.LEFT;
-      await nut.mouse.leftClick(btn === nut.Button.LEFT ? undefined : btn).catch(() => nut.mouse.click(btn));
+      if (btn === nut.Button.LEFT) await nut.mouse.leftClick();
+      else await nut.mouse.click(btn);
+    } else if (this.backend === 'windows') {
+      await this.win.click(button);
     } else {
       this.screen.setDemoKey(`click:${button}`);
     }
@@ -89,22 +147,29 @@ class InputController {
 
   async scroll(deltaX = 0, deltaY = 0) {
     this._record({ type: 'mouse_scroll', deltaX, deltaY });
-    if (this.mode === 'real' && nut) {
+    if (this.backend === 'nut' && nut) {
       const dir = deltaY < 0 ? nut.MouseButtonDirection.UP : nut.MouseButtonDirection.DOWN;
       await nut.mouse.scroll(dir, Math.max(1, Math.round(Math.abs(deltaY) / 10)));
+    } else if (this.backend === 'windows') {
+      await this.win.scroll(deltaX, deltaY);
     } else {
       this.screen.setDemoKey(`scroll:${deltaY}`);
     }
   }
 
   async key(code, down = true) {
-    const keyName = CODE_TO_KEY[code];
     this._record({ type: 'key', code, down });
-    this.screen.setDemoKey(code);
-    if (this.mode === 'real' && nut && keyName && nut.Key[keyName]) {
-      const k = nut.Key[keyName];
-      if (down) { await nut.keyboard.down(k); this._pressed.add(code); }
-      else { await nut.keyboard.up(k); this._pressed.delete(code); }
+    if (this.backend === 'nut' && nut) {
+      const keyName = CODE_TO_KEY[code];
+      if (keyName && nut.Key[keyName]) {
+        const k = nut.Key[keyName];
+        if (down) { await nut.keyboard.down(k); this._pressed.add(code); }
+        else { await nut.keyboard.up(k); this._pressed.delete(code); }
+      }
+    } else if (this.backend === 'windows') {
+      await this.win.key(code, down);
+    } else {
+      this.screen.setDemoKey(code);
     }
   }
 
@@ -116,20 +181,31 @@ class InputController {
   async type(text) {
     const s = String(text || '');
     this._record({ type: 'type', text: s.slice(0, 80) });
-    this.screen.setDemoKey(s);
-    if (this.mode === 'real' && nut) {
+    if (this.backend === 'nut' && nut) {
       await nut.keyboard.type(s);
+    } else if (this.backend === 'windows') {
+      await this.win.type(s);
+    } else {
+      this.screen.setDemoKey(s);
     }
   }
 
   async releaseAll() {
-    if (this.mode === 'real' && nut) {
+    if (this.backend === 'nut' && nut) {
       for (const code of this._pressed) {
         const keyName = CODE_TO_KEY[code];
         if (keyName && nut.Key[keyName]) await nut.keyboard.up(nut.Key[keyName]).catch(() => {});
       }
+    } else if (this.backend === 'windows') {
+      await this.win.releaseAll().catch(() => {});
     }
     this._pressed.clear();
+  }
+
+  close() {
+    if (this.win) {
+      try { this.win.close(); } catch (_) {}
+    }
   }
 }
 

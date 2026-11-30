@@ -26,6 +26,10 @@ Then start it — any one of these:
 | Mac / Linux | `./start.sh` |
 | Any terminal | `npm start` |
 
+Check the banner: `Input mode : real  (windows-sendinput)` means mouse and
+keyboard are really driving the PC. If it says `demo`, see
+**`docs/INPUT.md`** (it's a one-line fix on Windows nowadays).
+
 Open **http://localhost:3000**, paste your access key, and you'll see your
 own screen with working mouse and keyboard. 🎉
 

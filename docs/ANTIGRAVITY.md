@@ -26,7 +26,8 @@ DO THIS IN ORDER, and stop and report if a step fails:
 2. INSTALL (one command, from the repo root)
    - `npm install`
    - This runs `scripts/setup.js`, which installs `agent/`'s dependencies
-     (express, ws, pngjs) and creates the access key at `agent/.access-key`.
+     (express, ws, pngjs) and creates the access key at `<repo>/.access-key`
+     (one file, one place — `agent/src/auth.js` reads the same path).
    - Expected output ends with "Everything is ready!" and prints the key.
    - Do NOT run `npm install` inside `agent/` instead of the root; use the
      root command. It is safe to re-run.
@@ -41,7 +42,19 @@ DO THIS IN ORDER, and stop and report if a step fails:
    - Open http://localhost:3000 in a browser, enter the key, confirm the
      screen appears and the mouse moves.
 
-4. OPTIONAL: PUBLIC ACCESS (pick ONE, ask the user which)
+4. VERIFY REAL INPUT (important on Windows)
+   - Look at the startup banner: `Input mode : real  (windows-sendinput)` is
+     what you want. `Input mode : demo` means clicks/keyboard are fake.
+   - Confirm from the API:
+       curl http://localhost:3000/api/status -H "X-Access-Key: <key>"
+     -> "inputMode":"real","inputBackend":"windows-sendinput"
+   - If it says demo on Windows, the PowerShell helper failed. Test it:
+       powershell -NoProfile -ExecutionPolicy Bypass -File agent\src\win-input.ps1
+     It must print `ready` and wait. Full guide: docs/INPUT.md
+   - @nut-tree/nut-js being absent is NORMAL and no longer a problem: the
+     PowerShell/SendInput backend covers Windows without a compiler.
+
+5. OPTIONAL: PUBLIC ACCESS (pick ONE, ask the user which)
    (a) Cloudflare Tunnel - no account, ~5 min, temporary URL:
        - Download cloudflared-windows-amd64.exe from
          https://github.com/cloudflare/cloudflared/releases/latest
@@ -66,21 +79,20 @@ DO THIS IN ORDER, and stop and report if a step fails:
        - In the viewer: address = the relay URL, tick
          "Connect via public relay server".
 
-5. AI / MCP ACCESS (optional)
+6. AI / MCP ACCESS (optional)
    - REST: header `X-Access-Key: <key>` on /api/*.
    - MCP server: `npm run mcp` (stdio). Tools: get_status, screenshot,
      move_mouse, click, scroll, press_key, type_text, wait.
 
-6. TESTS
-   - `npm test` must pass (3/3 auth tests).
+7. TESTS
+   - `npm test` must pass (7/7: 3 auth + 4 input backend tests).
 
 RULES
 - Keep the access key secret; never commit `agent/.access-key` or `.env`.
 - Never expose port 3000 directly to the internet without a tunnel.
-- On Windows, real mouse/keyboard injection needs
-  `@nut-tree/nut-js` (optional dependency). If it is missing, the agent runs
-  in "demo input" mode: the screen is real but clicks only move a virtual
-  cursor. Report which mode is active (see the startup banner).
+- On Windows, real input comes from the PowerShell SendInput helper
+  (`agent/src/win-input.ps1`), so a missing `@nut-tree/nut-js` is fine.
+  Always report `inputMode`/`inputBackend` from /api/status.
 - If screen capture falls back to "demo mode" on a headless/RDP session,
   that is expected; run it on a normal desktop session for real capture.
 
@@ -91,6 +103,7 @@ USEFUL FILES
 - docs/FLY-GUIDE.md    Fly.io relay deployment walkthrough
 - docs/RELAY-CONNECT.md  point the PC agent at the relay
 - docs/AI-AGENT.md     REST/MCP details for agents
+- docs/INPUT.md        input backends, verification, troubleshooting
 - docs/RELAY.md        relay protocol + alternatives (Render, VPS)
 - docs/DEPLOY.md       LAN, Vercel viewer, security notes
 ```

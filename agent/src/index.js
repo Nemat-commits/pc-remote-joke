@@ -68,6 +68,7 @@ app.get('/api/status', requireKey, (_req, res) => {
     ok: true,
     mode: screen.mode,
     inputMode: input.mode,
+    inputBackend: input.name,
     screen: { width: screen.width, height: screen.height },
     fps,
     clients: wss.clients.size + relayViewers.size,
@@ -300,7 +301,8 @@ server.listen(PORT, HOST, () => {
   console.log('');
   console.log('  PC Remote Agent running');
   console.log('  ───────────────────────');
-  console.log(`  Screen mode : ${screen.mode}  (input: ${input.mode})`);
+  console.log(`  Screen mode : ${screen.mode}`);
+  console.log(`  Input mode  : ${input.mode}  (${input.name})`);
   console.log(`  Local URL   : http://localhost:${PORT}`);
   const nets = os.networkInterfaces();
   for (const name of Object.keys(nets)) {
@@ -311,5 +313,11 @@ server.listen(PORT, HOST, () => {
   if (RELAY_URL) console.log(`  Relay URL   : ${RELAY_URL}  (reachable from anywhere)`);
   console.log(`  Access key  : ${validKeys.join(' , ')}`);
   console.log('  (Keep this key secret — anyone with it can control this PC)');
+  if (typeof input.ready === 'function') {
+    input.ready().then((ok) => {
+      if (ok) console.log(`  [input] real mouse/keyboard control active (${input.name})`);
+      else console.log('  [input] WARNING: no real input backend — clicks/keyboard only move a demo cursor. See docs/INPUT.md');
+    });
+  }
   console.log('');
 });

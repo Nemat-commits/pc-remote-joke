@@ -68,12 +68,17 @@ function ensureKey() {
   if (process.env.ACCESS_KEY || process.env.ACCESS_KEYS) {
     return process.env.ACCESS_KEY || process.env.ACCESS_KEYS.split(',')[0];
   }
-  const keyFile = path.join(agentDir, '.access-key');
+  // Must match agent/src/auth.js exactly: <repo>/.access-key
+  const keyFile = path.join(root, '.access-key');
+  const legacyFile = path.join(agentDir, '.access-key');
   let key = null;
-  try {
-    key = fs.readFileSync(keyFile, 'utf8').trim();
-  } catch (_) {
-    /* not created yet */
+  for (const file of [keyFile, legacyFile]) {
+    try {
+      key = fs.readFileSync(file, 'utf8').trim();
+      if (key) break;
+    } catch (_) {
+      /* try the next location */
+    }
   }
   if (!key) {
     key = crypto.randomBytes(18).toString('base64url');

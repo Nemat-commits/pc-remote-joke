@@ -14,8 +14,14 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
+// Single source of truth for the key file: <repo>/.access-key (git-ignored).
+// `scripts/setup.js` writes the same path, so the key it prints always works.
 const KEY_FILE = path.join(__dirname, '..', '..', '.access-key');
+// Older builds wrote agent/.access-key; honour it if it exists so nobody is
+// locked out after upgrading, but never create new keys there.
+const LEGACY_KEY_FILE = path.join(__dirname, '..', '.access-key');
 const MAX_KEYS = 3;
+const KEY_FILES = [KEY_FILE, LEGACY_KEY_FILE];
 
 function generateKey() {
   return crypto.randomBytes(18).toString('base64url');
@@ -32,12 +38,14 @@ function loadKeys() {
     return [process.env.ACCESS_KEY.trim()];
   }
 
-  try {
-    if (fs.existsSync(KEY_FILE)) {
-      const k = fs.readFileSync(KEY_FILE, 'utf8').trim();
-      if (k) return [k];
-    }
-  } catch (_) { /* fall through to generate */ }
+  for (const file of KEY_FILES) {
+    try {
+      if (fs.existsSync(file)) {
+        const k = fs.readFileSync(file, 'utf8').trim();
+        if (k) return [k];
+      }
+    } catch (_) { /* try the next location */ }
+  }
 
   const k = generateKey();
   try {
@@ -97,4 +105,4 @@ class RateLimiter {
   }
 }
 
-module.exports = { validKeys, isValidKey, keyFromRequest, RateLimiter, KEY_FILE };
+module.exports = { validKeys, isValidKey, keyFromRequest, RateLimiter, KEY_FILE, LEGACY_KEY_FILE };

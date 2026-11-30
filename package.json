@@ -10,7 +10,7 @@
     "agent": "node agent/src/index.js",
     "mcp": "node agent/src/mcp-server.js",
     "relay": "node relay/src/index.js",
-    "test": "node --test agent/test/auth.test.js"
+    "test": "node --test agent/test/auth.test.js agent/test/input.test.js"
   },
   "engines": {
     "node": ">=18"
