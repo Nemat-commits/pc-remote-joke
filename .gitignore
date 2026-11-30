@@ -13,3 +13,6 @@ relay-url.txt
 
 # per-person access keys (one per line)
 .access-keys
+
+# doctor output
+doctor-captures/

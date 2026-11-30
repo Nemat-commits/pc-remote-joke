@@ -33,6 +33,55 @@ const DEMO_W = 1280;
 const DEMO_H = 720;
 
 /**
+ * Image format helpers.
+ *
+ * `screenshot-desktop` returns **JPEG** by default on Windows and PNG
+ * elsewhere. Reading PNG header offsets unconditionally (as an earlier version
+ * did) produced nonsense dimensions like 6291456x4292542531, which then fed
+ * the viewer's coordinate mapping and broke mouse targeting. Always sniff the
+ * container instead of assuming.
+ */
+function parsePngSize(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 24) return null;
+  const sig = buf.readUInt32BE(0);
+  if (sig !== 0x89504e47) return null;
+  if (buf.toString('ascii', 12, 16) !== 'IHDR') return null;
+  const width = buf.readUInt32BE(16);
+  const height = buf.readUInt32BE(20);
+  if (!width || !height || width > 100000 || height > 100000) return null;
+  return { format: 'png', width, height };
+}
+
+/** Walk JPEG segments to the first SOFn marker and read its dimensions. */
+function parseJpegSize(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 4) return null;
+  if (buf[0] !== 0xff || buf[1] !== 0xd8) return null;
+  let i = 2;
+  while (i < buf.length - 9) {
+    if (buf[i] !== 0xff) { i++; continue; }
+    const marker = buf[i + 1];
+    if (marker === 0xd8 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) { i += 2; continue; }
+    const len = buf.readUInt16BE(i + 2);
+    const isSof = marker >= 0xc0 && marker <= 0xcf &&
+      marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc;
+    if (isSof) {
+      const height = buf.readUInt16BE(i + 5);
+      const width = buf.readUInt16BE(i + 7);
+      if (!width || !height) return null;
+      return { format: 'jpeg', width, height };
+    }
+    if (len < 2) return null;
+    i += 2 + len;
+  }
+  return null;
+}
+
+/** Sniff an image buffer: { format, width, height } or null. */
+function imageInfo(buf) {
+  return parsePngSize(buf) || parseJpegSize(buf);
+}
+
+/**
  * Capture commands to try, in order (screenshot-desktop's `screen` option).
  * `undefined` = let the library pick its default.
  */
@@ -134,7 +183,8 @@ class ScreenCapture {
     this.frameCount = 0;          // frames captured
     this.lastFrameTs = 0;         // when the last frame was produced
     this.lastFrameBytes = 0;      // PNG size of the last frame
-    this.lastFrameBlack = false;  // was the last frame all-black?
+    this.lastFrameBlack = false;  // was the last frame all-black? (null = unknown)
+    this.lastFormat = null;       // 'png' | 'jpeg' | 'unknown'
   }
 
   /** Human-readable description of what we're capturing with. */
@@ -165,11 +215,19 @@ class ScreenCapture {
     if (this.mode === 'real') {
       try {
         const target = CAPTURE_SCREENS[this._screenIdx];
-        const buf = await (target === undefined ? screenshotDesktop() : screenshotDesktop({ screen: target }));
-        // screenshot-desktop returns PNG; parse size cheaply from IHDR
-        if (buf && buf.length > 24 && buf.readUInt32BE(16)) {
-          this.width = buf.readUInt32BE(16);
-          this.height = buf.readUInt32BE(20);
+        // Always ask for PNG; JPEG is the Windows default and we decode PNG
+        // for black-frame detection and downscaling.
+        const opts = { format: 'png' };
+        if (target !== undefined) opts.screen = target;
+        const buf = await screenshotDesktop(opts);
+        const info = imageInfo(buf);
+        this.lastFormat = info ? info.format : 'unknown';
+        if (info) {
+          this.width = info.width;
+          this.height = info.height;
+        } else {
+          // Never invent dimensions: keep the last known good size.
+          console.warn('[screen] could not read image dimensions; keeping previous size');
         }
         this.lastError = null;
         this._checkBlack(buf);
@@ -192,6 +250,11 @@ class ScreenCapture {
    * consecutive black frames and only a bounded number of times.
    */
   _checkBlack(buf) {
+    // looksBlack decodes PNG; for JPEG it returns false (unknown). Rather than
+    // guess, treat non-PNG as "unknown" and let the doctor tool investigate.
+    const info = imageInfo(buf);
+    if (!info) { this.lastFrameBlack = null; this._blackStreak = 0; return; }
+    if (info.format !== 'png') { this.lastFrameBlack = null; return; }
     const black = looksBlack(buf);
     this.lastFrameBlack = black;
     if (!black) {
@@ -220,6 +283,7 @@ class ScreenCapture {
       width: this.width,
       height: this.height,
       captureTarget: this.mode === 'real' ? this.describeTarget() : 'demo',
+      format: this.lastFormat || null,
       blackFrames: this.blackFrames,
       lastFrameBlack: this.lastFrameBlack,
       frameCount: this.frameCount,
@@ -252,4 +316,13 @@ class ScreenCapture {
   }
 }
 
-module.exports = { ScreenCapture, DEMO_W, DEMO_H, looksBlack, CAPTURE_SCREENS };
+module.exports = {
+  ScreenCapture,
+  DEMO_W,
+  DEMO_H,
+  looksBlack,
+  imageInfo,
+  parsePngSize,
+  parseJpegSize,
+  CAPTURE_SCREENS,
+};
