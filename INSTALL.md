@@ -1,5 +1,10 @@
 # 🖥️ How to install PC Remote (plain-language guide)
 
+> 💡 **Want to use it from outside your home Wi-Fi?**
+> Easiest way, no server needed: [docs/TUNNEL-GUIDE.md](docs/TUNNEL-GUIDE.md)
+> (Cloudflare Tunnel, 5 minutes, one command).
+> Server-based alternative: [docs/FLY-GUIDE.md](docs/FLY-GUIDE.md).
+
 This guide is for a normal PC user. No coding needed. It takes about
 **5 minutes**. You only do it **once** — after that, starting the app is a
 double-click.
