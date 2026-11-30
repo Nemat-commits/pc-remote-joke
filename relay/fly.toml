@@ -1,0 +1,19 @@
+# Fly.io deploy config for the PC Remote Relay.
+# Usage:  cd relay && fly launch --no-deploy   (first time, pick a name)
+#         fly deploy
+app = "pc-remote-relay"
+primary_region = "iad"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[http_service]
+  internal_port = 3001
+  force_https = true
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256MB"

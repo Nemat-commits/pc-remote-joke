@@ -1,0 +1,16 @@
+{
+  "name": "pc-remote-relay",
+  "version": "1.0.0",
+  "description": "Public WebSocket relay between your PC agent and remote viewers. Rooms are keyed by a hash of your secret key.",
+  "type": "commonjs",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "ws": "^8.17.0"
+  }
+}
