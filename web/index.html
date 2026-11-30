@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>PC Remote — Private Access</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Login / key entry -->
+  <div id="login" class="panel">
+    <div class="logo">🖥️</div>
+    <h1>PC Remote</h1>
+    <p class="sub">Enter your private access key to connect to your PC.</p>
+    <label>Agent address
+      <input id="agentUrl" type="text" placeholder="ws://localhost:3000" autocomplete="off" />
+    </label>
+    <label>Access key
+      <input id="keyInput" type="password" placeholder="••••••••••••" autocomplete="off" />
+    </label>
+    <button id="connectBtn" class="primary">Connect</button>
+    <p id="loginError" class="error"></p>
+    <p class="hint">Same PC / LAN: leave address blank. From anywhere: paste your tunnel URL (e.g. https://…trycloudflare.com) — it will use wss:// automatically.</p>
+  </div>
+
+  <!-- Viewer -->
+  <div id="viewer" class="hidden">
+    <header>
+      <span class="dot" id="statusDot"></span>
+      <strong>PC Remote</strong>
+      <span id="modeBadge" class="badge"></span>
+      <span id="latency" class="muted"></span>
+      <span class="spacer"></span>
+      <label class="ctl">FPS
+        <input id="fpsRange" type="range" min="1" max="10" value="3" />
+        <span id="fpsVal">3</span>
+      </label>
+      <button id="shotBtn">📸 Screenshot</button>
+      <button id="fsBtn">⛶ Fullscreen</button>
+      <button id="disconnectBtn">Disconnect</button>
+    </header>
+    <main id="stage">
+      <img id="screen" alt="Remote screen" draggable="false" />
+      <div id="overlay" class="hidden">Connecting…</div>
+    </main>
+    <footer>
+      <span>🖱️ Click / drag to move &amp; click &nbsp;•&nbsp; Scroll wheel to scroll &nbsp;•&nbsp; Click the screen then type — keyboard is captured</span>
+      <span id="controlState" class="muted"></span>
+    </footer>
+  </div>
+
+<script src="app.js"></script>
+</body>
+</html>

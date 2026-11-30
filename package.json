@@ -1,0 +1,15 @@
+{
+  "name": "pc-remote-joke",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Private PC remote: screenshare + mouse/keyboard for you and your AI agents. Web viewer (Vercel) + PC agent.",
+  "scripts": {
+    "start": "node agent/src/index.js",
+    "agent": "node agent/src/index.js",
+    "mcp": "node agent/src/mcp-server.js",
+    "test": "node --test agent/test/auth.test.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
