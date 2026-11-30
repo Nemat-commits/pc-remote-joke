@@ -26,6 +26,7 @@ const WebSocket = require('ws');
 const { validKeys, isValidKey, keyFromRequest, RateLimiter } = require('./auth');
 const { ScreenCapture } = require('./screen');
 const { describeSession, sessionWarning, DESKTOP_HINT } = require('./win-session');
+const { spec, docsHtml } = require('./openapi');
 const { InputController } = require('./input');
 const { RelayClient } = require('./relay-client');
 
@@ -67,6 +68,43 @@ function requireKey(req, res, next) {
 
 // ---- REST API (for AI agents) ----
 app.get('/api/health', (_req, res) => res.json({ ok: true, uptimeMs: Date.now() - startedAt }));
+
+// ---- Self-describing API, so an AI agent needs nothing but the base URL ----
+function publicBase(req) {
+  const proto = (req.headers['x-forwarded-proto'] || req.protocol || 'http').split(',')[0].trim();
+  const host = req.headers['x-forwarded-host'] || req.headers.host || `localhost:${PORT}`;
+  return `${proto}://${host}`;
+}
+
+app.get('/openapi.json', (req, res) => {
+  res.json(spec(publicBase(req)));
+});
+
+// Public (no key): describes the API only — never leaks the access key.
+app.get('/api/docs', (req, res) => {
+  res.type('html').send(docsHtml(publicBase(req)));
+});
+app.get('/api', (req, res) => {
+  const base = publicBase(req);
+  res.json({
+    ok: true,
+    docs: `${base}/api/docs`,
+    openapi: `${base}/openapi.json`,
+    auth: 'Send X-Access-Key: <key> (or Authorization: Bearer <key>, or ?key=)',
+    endpoints: [
+      'GET /api/health',
+      'GET /api/status',
+      'GET /api/screenshot',
+      'POST /api/mouse/move',
+      'POST /api/mouse/click',
+      'POST /api/mouse/scroll',
+      'POST /api/key',
+      'POST /api/type',
+      'POST /api/config',
+    ],
+    mcp: 'npm run mcp (stdio) exposes the same actions as MCP tools',
+  });
+});
 
 app.get('/api/status', requireKey, (_req, res) => {
   res.json({

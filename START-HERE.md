@@ -92,6 +92,20 @@ plus *their* key. Full explanation: **`docs/SHARING.md`**
 
 ## Part 3 — Let your AI agent drive it
 
+**Over the web, with nothing installed:** give the agent the URL and the key.
+It can read the API itself at `<url>/openapi.json` (or `<url>/api/docs`).
+
+The whole prompt can be:
+
+> PC Remote API is at `<url>`. Read `<url>/openapi.json`. Authenticate with
+> `X-Access-Key: <KEY>`. Show me the screen, then click things for me.
+
+⚠️ **One rule that matters:** the agent must *not* be the one that starts the
+app. If a background tool launches it, Windows puts it on a non-interactive
+desktop and every screenshot is black. **You** double-click `START.bat`; the
+agent only talks to the URL. `/api/status` → `session.interactive: true`
+confirms it's healthy.
+
 Every feature is a plain HTTP endpoint, and there's an MCP server too.
 
 **REST** (same key, header `X-Access-Key`):

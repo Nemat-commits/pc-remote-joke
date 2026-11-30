@@ -1,7 +1,44 @@
-# AI agent usage
+# 🤖 Letting an AI agent use this PC — over the web
 
-Your AI (Claude, ChatGPT, Cursor, a script, anything) can control the PC
-three ways. All need the **access key**.
+An AI agent (Claude, GPT, Cursor, Antigravity, a custom script, a phone
+assistant…) can drive this PC **entirely over HTTP**. It needs two things:
+
+1. the **base URL** (the `http://localhost:3000` on the PC, or the public
+   `https://....trycloudflare.com` link), and
+2. an **access key**.
+
+Nothing else. No SDK, no local install, no MCP server needed. The API
+describes itself:
+
+| URL | What it is |
+|---|---|
+| `GET /api` | JSON index: every endpoint + where the docs live |
+| `GET /api/docs` | Human/agent-readable page (no key needed) |
+| `GET /openapi.json` | OpenAPI 3.1 spec — paste into any tool, or let the agent read it |
+
+So the whole instruction you give an agent can be:
+
+> "PC Remote API is at `<URL>`. Read `<URL>/openapi.json`. Authenticate with
+> `X-Access-Key: <KEY>`. Show me the screen, then click things for me."
+
+### `session.interactive` — read this first
+
+On Windows, `GET /api/status` includes:
+
+```json
+"session": { "platform": "win32", "station": "WinSta0", "sessionId": 1, "interactive": true }
+```
+
+If `interactive` is `false`, the agent cannot capture the screen or control the
+mouse/keyboard — the screen will be black, with no error. That happens when
+the agent was started by a background tool (an AI command runner, a service, a
+scheduled task) instead of from the normal desktop. The fix is for the **human**
+to double-click `START.bat` in File Explorer. No amount of API calls fixes it.
+
+An AI agent should therefore check `session.interactive` and `screen.mode`
+before concluding "the screen is black".
+
+---
 
 ## 1. REST API (simplest — works with curl / any HTTP client)
 
