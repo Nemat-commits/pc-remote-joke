@@ -4,3 +4,6 @@ node_modules/
 *.log
 .DS_Store
 .vercel/
+
+# flyctl local state
+.fly/
