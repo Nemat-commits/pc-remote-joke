@@ -40,8 +40,10 @@ function main() {
 
   let screenshotDesktop;
   try {
-    screenshotDesktop = require('screenshot-desktop');
-    const pkg = require('screenshot-desktop/package.json');
+    // Resolve from agent/node_modules so this works when run from the repo
+    // root (the agent's deps live there, not at the top level).
+    screenshotDesktop = require(path.join(__dirname, '..', 'agent', 'node_modules', 'screenshot-desktop'));
+    const pkg = require(path.join(__dirname, '..', 'agent', 'node_modules', 'screenshot-desktop', 'package.json'));
     console.log(`  screenshot-desktop: ${pkg.version} ${c.green('found')}`);
   } catch (err) {
     console.log(`  screenshot-desktop: ${c.red('MISSING')} (${err.message})`);
@@ -52,6 +54,28 @@ function main() {
   }
   console.log('');
 
+  // Are we on the interactive desktop? This is the single most common reason
+  // for 'valid but black' captures on Windows.
+  const { describeSession, sessionWarning } = require('../agent/src/win-session');
+  describeSession().then((info) => {
+    console.log(`  Window station : ${info.station || 'unknown'}  (session ${info.sessionId ?? '?'})`);
+    const warn = sessionWarning(info);
+    if (warn) {
+      console.log('');
+      console.log(c.red('  !! ' + warn.replace(/\n\s+/g, ' ')));
+      console.log('');
+      console.log('     This is the most common cause of black captures. Open the');
+      console.log('     folder in File Explorer and double-click START.bat from your');
+      console.log('     normal desktop, then run this doctor again from that window.');
+      console.log('');
+    } else if (info.interactive === true) {
+      console.log(`  Interactive desktop : ${c.green('yes')}`);
+    }
+    console.log('');
+    runCaptures(info);
+  });
+
+  function runCaptures(info) {
   // Which displays does the library see?
   let displays = [];
   try {
@@ -98,6 +122,13 @@ function main() {
 
   (async () => {
     let anyContent = false;
+    process.on('uncaughtException', (err) => {
+      console.log('');
+      console.log(`  ${c.red('capture tool crashed:')} ${String(err.message).split('\n')[0]}`);
+      console.log('  This platform has no usable display (headless shell / server).');
+      console.log('');
+      process.exit(1);
+    });
     for (const attempt of attempts) {
       const t0 = Date.now();
       try {
@@ -132,7 +163,15 @@ function main() {
     } else {
       console.log(`   ${c.yellow('Every capture came back black or failed.')}`);
       console.log('');
-      console.log('   Most common causes, in order:');
+      if (info && info.interactive === false) {
+        console.log(`   ${c.red('Cause found:')} this process is not on the interactive desktop`);
+        console.log(`   (window station ${info.station}). Nothing can be captured from here.`);
+        console.log('   Double-click START.bat from File Explorer and rerun the doctor.');
+        console.log('');
+        console.log('   Other causes, if that does not fix it:');
+      } else {
+        console.log('   Most common causes, in order:');
+      }
       console.log('     1. A UAC / secure-desktop prompt is on screen');
       console.log('     2. The session is an RDP session that was disconnected');
       console.log('        (start the agent from the physical console session)');
@@ -144,6 +183,7 @@ function main() {
     line();
     console.log('');
   })();
+  }
 }
 
 function guessInfo(buf) {

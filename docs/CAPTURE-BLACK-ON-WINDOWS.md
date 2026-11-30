@@ -14,7 +14,45 @@ Conclusion: **the capture library runs without error and returns a valid
 1920×1080 JPEG that happens to be entirely black.** That is not a rendering
 or viewer problem — capture itself produces an empty frame on that session.
 
-## What that specifically means
+## ✅ CONFIRMED ROOT CAUSE: not on the interactive desktop
+
+The doctor test on the affected machine settled it:
+
+```
+Input powershell 14260 SessionId 1
+explorer         8040  SessionId 1     <- same session, console, Active
+CopyFromScreen  -> "The handle is invalid"
+ps-capture.png  -> 8167 bytes, solid black
+```
+
+Same session, console seat, no UAC prompt — and yet `CopyFromScreen` throws
+"​The handle is invalid". That error is the signature of a process sitting on
+a **non-interactive window station**, which is what happens when a program is
+launched by a tool that runs commands in the background: an AI coding agent's
+command runner, a service, a scheduled task set to "run whether user is logged
+on or not".
+
+On such a station:
+
+- capture *succeeds* and returns a valid image that is entirely black,
+- synthetic input never reaches the real desktop,
+- and `CopyFromScreen` fails with "The handle is invalid".
+
+**Fix: launch the agent from your own desktop.**
+
+1. Close the black window (and any agent/background runner that started it).
+2. Open the `pc-remote-joke` folder in **File Explorer**.
+3. Double-click **`START.bat`**.
+4. Confirm the banner says
+   `Input mode : real  (windows-sendinput)` and does **not** print the
+   `!! WARNING ... NOT on the interactive desktop` block.
+5. Reconnect from the viewer.
+
+The agent now detects this at startup, prints the warning in the window, and
+reports it in `/api/status` as `session.interactive: false` — so this can never
+be a silent mystery again.
+
+## What it means when capture is valid-but-black
 
 `33267` bytes for a flat black 1080p JPEG is the expected size of an *empty*
 frame. So `screenshot-desktop` is invoking its Windows helper, the helper

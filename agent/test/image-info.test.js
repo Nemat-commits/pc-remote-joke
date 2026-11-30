@@ -70,3 +70,15 @@ test('JPEG with a comment segment before SOF is still parsed', () => {
   const jpeg = Buffer.concat([base.subarray(0, 2), comment, base.subarray(2)]);
   assert.deepStrictEqual(imageInfo(jpeg), { format: 'jpeg', width: 800, height: 600 });
 });
+
+test('sessionWarning flags a non-interactive window station', () => {
+  const { sessionWarning, describeSession } = require('../src/win-session');
+  assert.match(
+    sessionWarning({ platform: 'win32', interactive: false, station: 'Service-0x0-1234$' }),
+    /NOT on the interactive desktop/
+  );
+  assert.strictEqual(sessionWarning({ platform: 'win32', interactive: true, station: 'WinSta0' }), null);
+  assert.strictEqual(sessionWarning({ platform: 'win32', interactive: null }), null);
+  assert.strictEqual(sessionWarning({ platform: 'linux', interactive: false }), null);
+  assert.strictEqual(typeof describeSession, 'function');
+});

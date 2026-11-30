@@ -25,6 +25,7 @@ const express = require('express');
 const WebSocket = require('ws');
 const { validKeys, isValidKey, keyFromRequest, RateLimiter } = require('./auth');
 const { ScreenCapture } = require('./screen');
+const { describeSession, sessionWarning, DESKTOP_HINT } = require('./win-session');
 const { InputController } = require('./input');
 const { RelayClient } = require('./relay-client');
 
@@ -35,6 +36,10 @@ const FRAME_MAX_DIM = parseInt(process.env.FRAME_MAX_DIM || '1280', 10);
 const RELAY_URL = (process.env.RELAY_URL || '').trim();
 
 const screen = new ScreenCapture();
+
+// Filled in once at startup; surfaced by /api/status and the banner. On
+// Windows this tells us whether capture/input can work at all.
+let sessionInfo = { platform: process.platform, interactive: null, station: null, sessionId: null };
 const input = new InputController(screen);
 const limiter = new RateLimiter({ maxFails: 10, windowMs: 60_000 });
 
@@ -70,6 +75,7 @@ app.get('/api/status', requireKey, (_req, res) => {
     inputMode: input.mode,
     inputBackend: input.name,
     screen: screen.report(),
+    session: sessionInfo,
     display: {
       hint:
         screen.blackFrames > 5
@@ -302,6 +308,10 @@ setInterval(() => {
   });
 }, 30_000);
 
+describeSession().then((info) => {
+  sessionInfo = info;
+  if (process.env.PC_REMOTE_DEBUG_SESSION) console.log('[session]', JSON.stringify(info));
+
 server.listen(PORT, HOST, () => {
   const os = require('os');
   console.log('');
@@ -321,6 +331,12 @@ server.listen(PORT, HOST, () => {
     }
   }
   if (RELAY_URL) console.log(`  Relay URL   : ${RELAY_URL}  (reachable from anywhere)`);
+  const warn = sessionWarning(sessionInfo);
+  if (warn) {
+    console.log('');
+    console.log('  !! WARNING');
+    console.log('           ' + warn);
+  }
   console.log(`  Access key  : ${validKeys.join(' , ')}`);
   console.log('  (Keep this key secret — anyone with it can control this PC)');
   if (typeof input.ready === 'function') {
@@ -329,5 +345,10 @@ server.listen(PORT, HOST, () => {
       else console.log('  [input] WARNING: no real input backend — clicks/keyboard only move a demo cursor. See docs/INPUT.md');
     });
   }
+  if (sessionWarning(sessionInfo)) {
+    console.log('');
+    console.log('  [desktop] ' + DESKTOP_HINT);
+  }
   console.log('');
+});
 });
